@@ -24,11 +24,19 @@ Luego visita `http://localhost:3000`.
 
 ## Controles
 
-| Tecla     | Acción     |
-| --------- | ---------- |
-| `←` `→`   | Rotar nave |
-| `↑`       | Propulsar  |
-| `Espacio` | Disparar   |
+| Tecla       | Acción                                |
+| ----------- | ------------------------------------- |
+| `←` `→`     | Rotar nave                            |
+| `↑`         | Propulsar                             |
+| `Espacio`   | Disparar / reiniciar tras `GAME OVER` |
+| `1`–`4`     | Elegir skin de la nave                |
+| `S`         | Cambiar a la siguiente skin           |
+
+## Skins
+
+Puedes cambiar la apariencia de la nave en cualquier momento con las teclas `1`–`4`, con `S` para rotar entre skins, o haciendo clic en los botones con vista previa situados bajo el canvas. Hay cuatro skins: **Clásica**, **Interceptor**, **Fénix** y **Espectro**; cada una define su silueta, colores y llama del propulsor, sin alterar la física, las colisiones ni la puntuación. Durante los power-ups de velocidad o triple disparo el contorno adopta el color del power-up para mantener el aviso visual.
+
+La skin elegida se guarda en `localStorage` (`asteroids_skin`) y se restaura al recargar la página; si el almacenamiento no está disponible, se usa la skin por defecto.
 
 ## Puntuación
 
