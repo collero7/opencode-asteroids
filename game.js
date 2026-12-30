@@ -170,23 +170,27 @@ class ShootingStar extends Asteroid {
   }
 }
 
-// ── PowerUps (Velocidad y Escudo) ─────────────────────────────────────────────
+// ── PowerUps (Velocidad, Escudo y Triple shot) ────────────────────────────────
 const SPEED_DURATION   = 5;    // segundos de velocidad x2
 const SPEED_MULT       = 2;
 const SHIELD_DURATION  = 5;    // segundos de escudo
 const SHIELD_RADIUS    = 22;   // radio del anillo protector alrededor de la nave
 const SHIELD_FLASH     = 0.2;  // segundos de destello al absorber un impacto
+const TRIPLE_DURATION  = 5;    // segundos de triple shot
+const TRIPLE_SPREAD    = 0.18; // rad (~10°) de desviación de las balas laterales
 const POWERUP_CHANCE   = 0.12; // probabilidad de soltar al destruir un asteroide
 const POWERUP_LIFETIME = 10;   // segundos en pantalla antes de desaparecer
 const POWERUP_RADIUS   = 12;
 const POWERUP_COLOR    = '#4de2ff';
 const SHIELD_COLOR     = '#6bff9e';
+const TRIPLE_COLOR     = '#ff7be5';
+const POWERUP_TYPES    = ['speed', 'shield', 'triple'];
 
 class PowerUp {
-  constructor(x, y) {
+  constructor(x, y, type = POWERUP_TYPES[Math.floor(Math.random() * POWERUP_TYPES.length)]) {
     this.x      = x;
     this.y      = y;
-    this.type   = Math.random() < 0.5 ? 'shield' : 'speed';
+    this.type   = type;
     this.radius = POWERUP_RADIUS;
     this.ttl    = POWERUP_LIFETIME;
     this.dead   = false;
@@ -203,25 +207,33 @@ class PowerUp {
 
     ctx.save();
     ctx.translate(this.x, this.y);
-    ctx.strokeStyle = this.type === 'shield' ? SHIELD_COLOR : POWERUP_COLOR;
+    ctx.strokeStyle = this.type === 'shield' ? SHIELD_COLOR
+                    : this.type === 'triple' ? TRIPLE_COLOR : POWERUP_COLOR;
     ctx.lineWidth   = 1.5;
     ctx.lineJoin    = 'round';
     ctx.lineCap     = 'round';
 
+    // Cuadrado (marco fijo)
+    const half = 10;
+    ctx.strokeRect(-half, -half, half * 2, half * 2);
+
+    // Símbolo central
     if (this.type === 'shield') {
       // Silueta de escudo
       ctx.beginPath();
-      ctx.arc(0, 2, 10, Math.PI, 0);
-      ctx.lineTo(0, 11);
+      ctx.arc(0, 0, 7, Math.PI, 0);
+      ctx.lineTo(0, 8);
       ctx.closePath();
       ctx.stroke();
-    } else {
-      // Cuadrado (marco fijo)
-      const half = 10;
-      ctx.strokeRect(-half, -half, half * 2, half * 2);
-
-      // Asterisco central parpadeante
-      if (Math.floor(this.ttl * 8) % 2 === 0) {
+    } else if (Math.floor(this.ttl * 8) % 2 === 0) {
+      if (this.type === 'triple') {
+        ctx.font         = 'bold 14px monospace';
+        ctx.textAlign    = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle    = TRIPLE_COLOR;
+        ctx.fillText('T', 0, 1);
+      } else {
+        // Asterisco parpadeante
         const r = 6;
         for (const angle of [Math.PI / 2, Math.PI / 6, (5 * Math.PI) / 6]) {
           const dx = Math.cos(angle) * r;
@@ -254,6 +266,7 @@ class Ship {
     this.speedTimer    = 0;
     this.shieldTimer   = 0;
     this.shieldFlash   = 0;
+    this.tripleTimer   = 0;
     this.dead          = false;
   }
 
@@ -264,6 +277,7 @@ class Ship {
     if (this.speedTimer    > 0) this.speedTimer    = Math.max(0, this.speedTimer - dt);
     if (this.shieldTimer   > 0) this.shieldTimer   = Math.max(0, this.shieldTimer - dt);
     if (this.shieldFlash   > 0) this.shieldFlash   = Math.max(0, this.shieldFlash - dt);
+    if (this.tripleTimer   > 0) this.tripleTimer   = Math.max(0, this.tripleTimer - dt);
 
     const ROT   = 3.5;   // rad/s
     const THRUST = 260 * (this.speedTimer > 0 ? SPEED_MULT : 1);  // px/s²
@@ -290,6 +304,10 @@ class Ship {
     const NOSE = 21;
     const ox = this.x + Math.cos(this.angle) * NOSE;
     const oy = this.y + Math.sin(this.angle) * NOSE;
+    if (this.tripleTimer > 0) {
+      return [-TRIPLE_SPREAD, 0, TRIPLE_SPREAD].map(offset =>
+        new Bullet(ox, oy, this.angle + offset));
+    }
     return [new Bullet(ox, oy, this.angle)];
   }
 
@@ -317,11 +335,13 @@ class Ship {
     if (this.invincible > 0 && Math.floor(this.invincible * 8) % 2 === 0) return;
 
     const boosted = this.speedTimer > 0;
+    const tripled = this.tripleTimer > 0;
+    const color   = boosted ? POWERUP_COLOR : tripled ? TRIPLE_COLOR : '#fff';
 
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.angle);
-    ctx.strokeStyle = boosted ? POWERUP_COLOR : '#fff';
+    ctx.strokeStyle = color;
     ctx.lineWidth   = 1.5;
     ctx.lineJoin    = 'round';
 
@@ -340,7 +360,9 @@ class Ship {
       ctx.moveTo(-8, -4);
       ctx.lineTo(-8 - rand(6, 14), 0);
       ctx.lineTo(-8,  4);
-      ctx.strokeStyle = boosted ? 'rgba(77, 226, 255, 0.9)' : 'rgba(255, 130, 0, 0.85)';
+      ctx.strokeStyle = boosted ? 'rgba(77, 226, 255, 0.9)'
+                      : tripled ? 'rgba(255, 123, 229, 0.9)'
+                      : 'rgba(255, 130, 0, 0.85)';
       ctx.stroke();
     }
 
@@ -438,8 +460,10 @@ function nextLevel() {
 }
 
 function maybeSpawnPowerUp(x, y) {
-  if (powerUps.length === 0 && Math.random() < POWERUP_CHANCE)
-    powerUps.push(new PowerUp(x, y));
+  if (powerUps.length === 0 && Math.random() < POWERUP_CHANCE) {
+    const type = POWERUP_TYPES[Math.floor(Math.random() * POWERUP_TYPES.length)];
+    powerUps.push(new PowerUp(x, y, type));
+  }
 }
 
 function explode(x, y, count = 8) {
@@ -452,6 +476,7 @@ function killShip() {
   ship.speedTimer = 0;
   ship.shieldTimer = 0;
   ship.shieldFlash = 0;
+  ship.tripleTimer = 0;
   lives--;
   if (lives <= 0) {
     state = 'gameover';
@@ -504,6 +529,7 @@ function update(dt) {
     for (const p of powerUps) {
       if (dist(ship, p) < ship.radius + p.radius) {
         if (p.type === 'shield') ship.shieldTimer = SHIELD_DURATION;
+        else if (p.type === 'triple') ship.tripleTimer = TRIPLE_DURATION;
         else ship.speedTimer = SPEED_DURATION;
         p.dead = true;
         explode(p.x, p.y, 6);
@@ -608,8 +634,12 @@ function drawHUD() {
     drawTimerBar(hudY, 'VELOCIDAD x2', ship.speedTimer, SPEED_DURATION, POWERUP_COLOR);
     hudY += 28;
   }
-  if (ship.shieldTimer > 0)
+  if (ship.shieldTimer > 0) {
     drawTimerBar(hudY, 'ESCUDO', ship.shieldTimer, SHIELD_DURATION, SHIELD_COLOR);
+    hudY += 28;
+  }
+  if (ship.tripleTimer > 0)
+    drawTimerBar(hudY, 'TRIPLE SHOT', ship.tripleTimer, TRIPLE_DURATION, TRIPLE_COLOR);
 
 }
 
