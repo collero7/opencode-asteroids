@@ -4,7 +4,7 @@ Clon del clásico arcade **Asteroids** implementado en canvas HTML5 puro, sin de
 
 ## Descripción
 
-Nave espacial en un campo de asteroides con envolvimiento de bordes (el espacio es toroidal). Destruye asteroides para sumar puntos: los grandes se parten en medianos, los medianos en pequeños. Al destruir asteroides pueden aparecer power-ups. De vez en cuando aparece además una estrella fugaz: un asteroide amarillo muy rápido que desaparece por sí solo al cabo de unos segundos.
+Nave espacial en un campo de asteroides con envolvimiento de bordes (el espacio es toroidal). Destruye asteroides para sumar puntos: los grandes se parten en medianos, los medianos en pequeños. Al destruir asteroides pueden aparecer power-ups de velocidad o de triple disparo. De vez en cuando aparece además una estrella fugaz: un asteroide amarillo muy rápido que desaparece por sí solo al cabo de unos segundos.
 
 ## Tecnologías
 
@@ -45,4 +45,5 @@ Luego visita `http://localhost:3000`.
 - Asteroides se parten en fragmentos más pequeños al ser destruidos
 - Partículas de explosión al destruir asteroides
 - Power-up «Velocidad»: al destruir un asteroide puede aparecer un cuadrado cian con un asterisco parpadeante; al recogerlo, el empuje y la velocidad de la nave se duplican durante 5 segundos (con cuenta regresiva y barra de progreso en el HUD). Se cancela al reaparecer o cambiar de nivel.
+- Power-up «Triple shot»: al destruir un asteroide puede aparecer un cuadrado rosa con una `T` parpadeante; al recogerlo, cada disparo lanza 3 balas en abanico (una al frente y dos desviadas ~10° a cada lado) durante 5 segundos, con cuenta regresiva y barra de progreso en el HUD. Puede combinarse con el de velocidad y se cancela al reaparecer o cambiar de nivel.
 - Estrella fugaz: cada 8–15 segundos aparece un asteroide amarillo con estela que se mueve mucho más rápido que los normales y desaparece a los 5 segundos si no se destruye (parpadea antes de irse). Al dispararle suma 150 puntos y se parte en dos asteroides pequeños normales; al chocar con la nave es letal como cualquier otro asteroide.
