@@ -62,12 +62,23 @@ const RADII  = [0, 16, 30, 50];   // por tamaño 1, 2, 3
 const SPEEDS = [0, 85, 55, 32];   // velocidad base por tamaño
 const POINTS = [0, 100, 50, 20];  // puntos por tamaño
 
+const STAR_SIZE      = 2;
+const STAR_SPEED     = 210;       // px/s, mucho más rápido que un asteroide normal
+const STAR_TTL       = 5;         // segundos antes de desaparecer
+const STAR_BONUS     = 100;       // puntos extra al destruirla
+const STAR_COLOR     = '#ffe066';
+const STAR_TRAIL     = 0.35;      // segundos de estela
+const STAR_SPAWN_MIN = 8;         // segundos entre apariciones
+const STAR_SPAWN_MAX = 15;
+
 class Asteroid {
   constructor(x, y, size = 3) {
     this.x    = x;
     this.y    = y;
     this.size = size;
     this.radius = RADII[size];
+    this.points = POINTS[size];
+    this.color  = '#fff';
     this.dead = false;
 
     const angle = rand(0, Math.PI * 2);
@@ -105,7 +116,7 @@ class Asteroid {
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.rotate(this.rot);
-    ctx.strokeStyle = '#fff';
+    ctx.strokeStyle = this.color;
     ctx.lineWidth   = 1.5;
     ctx.lineJoin    = 'round';
     ctx.beginPath();
@@ -115,6 +126,47 @@ class Asteroid {
     ctx.closePath();
     ctx.stroke();
     ctx.restore();
+  }
+}
+
+// ── ShootingStar (estrella fugaz) ─────────────────────────────────────────────
+class ShootingStar extends Asteroid {
+  constructor(x, y) {
+    super(x, y, STAR_SIZE);
+    const angle = rand(0, Math.PI * 2);
+    this.vx = Math.cos(angle) * STAR_SPEED;
+    this.vy = Math.sin(angle) * STAR_SPEED;
+    this.ttl = STAR_TTL;
+    this.points = POINTS[STAR_SIZE] + STAR_BONUS;
+    this.color = STAR_COLOR;
+  }
+
+  update(dt) {
+    super.update(dt);
+    this.ttl -= dt;
+    if (this.ttl <= 0) this.dead = true;
+  }
+
+  draw() {
+    // Estela desvanecida en sentido opuesto al movimiento
+    const tailX = this.x - this.vx * STAR_TRAIL;
+    const tailY = this.y - this.vy * STAR_TRAIL;
+    ctx.save();
+    const grad = ctx.createLinearGradient(this.x, this.y, tailX, tailY);
+    grad.addColorStop(0, 'rgba(255, 224, 102, 0.85)');
+    grad.addColorStop(1, 'rgba(255, 224, 102, 0)');
+    ctx.strokeStyle = grad;
+    ctx.lineWidth   = 2;
+    ctx.lineCap     = 'round';
+    ctx.beginPath();
+    ctx.moveTo(this.x, this.y);
+    ctx.lineTo(tailX, tailY);
+    ctx.stroke();
+    ctx.restore();
+
+    // Parpadeo antes de desaparecer
+    if (this.ttl < 1.5 && Math.floor(this.ttl * 8) % 2 === 0) return;
+    super.draw();
   }
 }
 
@@ -297,9 +349,15 @@ let ship, bullets, asteroids, particles, powerUps;
 let score, lives, level;
 let state;      // 'playing' | 'dead' | 'gameover'
 let deadTimer;
+let starTimer;
+
+const SAFE_DIST = 130;
+
+function resetStarTimer() {
+  starTimer = rand(STAR_SPAWN_MIN, STAR_SPAWN_MAX);
+}
 
 function spawnAsteroids(count) {
-  const SAFE_DIST = 130;
   for (let i = 0; i < count; i++) {
     let x, y;
     do {
@@ -308,6 +366,15 @@ function spawnAsteroids(count) {
     } while (Math.hypot(x - W / 2, y - H / 2) < SAFE_DIST);
     asteroids.push(new Asteroid(x, y, 3));
   }
+}
+
+function spawnShootingStar() {
+  let x, y;
+  do {
+    x = rand(0, W);
+    y = rand(0, H);
+  } while (dist({ x, y }, ship) < SAFE_DIST);
+  asteroids.push(new ShootingStar(x, y));
 }
 
 function initGame() {
@@ -320,6 +387,7 @@ function initGame() {
   lives  = 3;
   level  = 1;
   state  = 'playing';
+  resetStarTimer();
   spawnAsteroids(4);
 }
 
@@ -329,6 +397,7 @@ function nextLevel() {
   particles = [];
   powerUps  = [];
   ship.reset();
+  resetStarTimer();
   spawnAsteroids(3 + level);
 }
 
@@ -368,6 +437,7 @@ function update(dt) {
     particles.forEach(p => p.update(dt));
     particles = particles.filter(p => !p.dead);
     asteroids.forEach(a => a.update(dt));
+    asteroids = asteroids.filter(a => !a.dead);
     powerUps.forEach(p => p.update(dt));
     powerUps = powerUps.filter(p => !p.dead);
     if (deadTimer <= 0) { state = 'playing'; ship.reset(); }
@@ -380,6 +450,14 @@ function update(dt) {
   }
 
   ship.update(dt);
+
+  // Aparición periódica de la estrella fugaz
+  starTimer -= dt;
+  if (starTimer <= 0) {
+    spawnShootingStar();
+    resetStarTimer();
+  }
+
   powerUps.forEach(p => p.update(dt));
   powerUps = powerUps.filter(p => !p.dead);
 
@@ -400,6 +478,7 @@ function update(dt) {
   particles.forEach(p => p.update(dt));
 
   bullets   = bullets.filter(b => !b.dead);
+  asteroids = asteroids.filter(a => !a.dead);
   particles = particles.filter(p => !p.dead);
 
   // Bala vs asteroide
@@ -409,7 +488,7 @@ function update(dt) {
       if (!a.dead && !b.dead && dist(b, a) < a.radius) {
         b.dead = true;
         a.dead = true;
-        score += POINTS[a.size];
+        score += a.points;
         explode(a.x, a.y, a.size * 5);
         maybeSpawnPowerUp(a.x, a.y);
         newAsteroids.push(...a.split());
